@@ -320,3 +320,7 @@ MIT. See [LICENSE](./LICENSE).
 Built from scratch in x86 assembly and freestanding C.
 
 </div>
+
+---
+
+Built by [G Nandakishore Reddy](https://www.nandakishore.dev) · [Case study](https://www.nandakishore.dev/projects/pyroos)
