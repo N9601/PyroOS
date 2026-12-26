@@ -7,6 +7,9 @@
 #  read straight out of VGA text memory through the QEMU monitor, so nothing
 #  in the kernel has to change to be testable.
 #
+#  It then boots the same disk a second time. The first boot writes PyroFS to
+#  it, so this fails if the filesystem ever lands on the kernel's own sectors.
+#
 #  usage: tests/boot_test.sh [image] [timeout-seconds]
 # ============================================================================
 set -euo pipefail
@@ -27,10 +30,19 @@ trap cleanup EXIT
 cp "$image" "$work/disk.img"
 mkfifo "$work/monitor"
 
-(cd "$work" && exec qemu-system-i386 -drive format=raw,file=disk.img \
-    -display none -no-reboot -monitor stdio <monitor >/dev/null 2>&1) &
-qpid=$!
-exec 3>"$work/monitor"
+start_vm() {
+    (cd "$work" && exec qemu-system-i386 -drive format=raw,file=disk.img \
+        -display none -no-reboot -monitor stdio <monitor >/dev/null 2>&1) &
+    qpid=$!
+    exec 3>"$work/monitor"
+}
+
+stop_vm() {
+    echo "quit" >&3
+    exec 3>&-
+    wait "$qpid" || true
+    qpid=
+}
 
 # Print the 80x25 text screen. Each cell is a character byte followed by a
 # colour byte, so keep every other byte and break the lines every 80 cells.
@@ -74,15 +86,18 @@ type_line() {
     echo "sendkey ret" >&3
 }
 
-wait_for "pyro>"
-echo "boot test: shell prompt is up"
+check_boot() {
+    start_vm
+    wait_for "pyro>"
+    echo "boot test: $1: shell prompt is up"
 
-type_line "exec whoami"
-wait_for "[whoami] my process id is"
-wait_for "program exited cleanly"
-echo "boot test: a ring-3 ELF program ran and exited"
+    type_line "exec whoami"
+    wait_for "[whoami] my process id is"
+    wait_for "program exited cleanly"
+    echo "boot test: $1: a ring-3 ELF program ran and exited"
+    stop_vm
+}
 
-echo "quit" >&3
-wait "$qpid" || true
-qpid=
+check_boot "first boot"
+check_boot "second boot of the same disk"
 echo "boot test: passed"

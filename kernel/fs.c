@@ -2,9 +2,16 @@
  *  PyroOS  -  PyroFS, a minimal filesystem
  * ----------------------------------------------------------------------------
  *  On-disk layout (LBAs on the boot disk):
- *      99   superblock  { magic, next_free_lba }
- *     100   directory   16 entries x 32 bytes = 512 bytes
- *     101+  file data    each file gets a fixed 8-sector (4 KB) slot
+ *     400   superblock  { magic, next_free_lba }
+ *     401   directory   16 entries x 32 bytes = 512 bytes
+ *     402+  file data    each file gets a fixed 32-sector (16 KB) slot
+ *
+ *  LBA 0 is the boot sector and the kernel image follows from LBA 1, so the
+ *  filesystem has to start past the largest kernel the boot loader can load.
+ *  It used to start at 99, which the kernel had long since grown into: every
+ *  boot wrote the superblock, directory and files over the kernel's own
+ *  sectors, so the second boot of an image ran a corrupted kernel. A fresh
+ *  build always worked, which is why it went unnoticed.
  *
  *  Files are stored contiguously. Allocation is a simple bump pointer
  *  (next_free_lba); there is no free-space reclamation on rewrite, which keeps
@@ -16,9 +23,9 @@
 #include "screen.h"
 
 #define FS_MAGIC     0x50594F53u    /* 'PYOS' */
-#define SUPER_LBA    99
-#define DIR_LBA      100
-#define DATA_LBA     101
+#define SUPER_LBA    400            /* keep clear of the kernel at LBA 1+ */
+#define DIR_LBA      401
+#define DATA_LBA     402
 #define MAX_FILES    16
 #define NAME_LEN     20
 #define SLOT_SECTORS 32             /* fixed 16 KB per file. Was 8 (4 KB), which
